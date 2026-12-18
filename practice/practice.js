@@ -14,17 +14,18 @@
   }
   function clear(el){while(el.firstChild)el.removeChild(el.firstChild);}
   var N,items,idx,current,attempt,states={},audio,request,loading=false;
+  var last={},masked=false,indonesian=false,stopClip=null;
   var types={mc:'选择正确答案',tf:'判断正误',fill:'听后填空'};
   var letters='ABCD';
   function time(n){n=Math.round(n);return ('0'+Math.floor(n/60)).slice(-2)+':'+('0'+n%60).slice(-2);}
   function fresh(){
     return items.map(function(q){
-      var data={heard:false,values:[]};
+      var data={values:[]};
       for(var n=0;n<(q.type==='mc'?1:q.items.length);n++)data.values.push('');
       return data;
     });
   }
-  function completed(a){return a.heard&&a.values.every(function(s){return s.trim()!=='';});}
+  function completed(a){return a.values.every(function(s){return s.trim()!=='';});}
   function progress(){
     var count=0;
     attempt.forEach(function(a,j){
@@ -40,6 +41,7 @@
     $('next').disabled=loading||idx===items.length-1;
   }
   function release(){
+    if(stopClip)stopClip();
     if(audio){audio.pause();audio=null;}
     var players=$('report').querySelectorAll('audio');
     for(var j=0;j<players.length;j++)players[j].pause();
@@ -51,6 +53,7 @@
     attempt=states[N]||(states[N]=fresh());
     $('progress').textContent='第 '+N+' 课';
     $('submit').textContent='提交本课';
+    $('history').hidden=!saved();
     clear($('steps'));
     items.forEach(function(q,j){button($('steps'),'',function(){if(!loading)openQuestion(j);});});
     Object.keys(lessons).forEach(function(k){
@@ -62,11 +65,11 @@
     openQuestion(j);window.scrollTo(0,0);
   }
   function openQuestion(j){
-    release();idx=j;current=items[j];var a=attempt[j];
+    release();idx=j;current=items[j];
     $('type').textContent='第 '+(j+1)+' 题 · '+types[current.type];
     clear($('audio'));
     var player=audio=node($('audio'),'audio');
-    var bar=$('bar'),preview=null,pending=null,missing=null;
+    var bar=$('bar'),preview=null,pending=null;
     player.preload='none';
     player.src='clips/'+current.id+'.mp3';
     function duration(){return isFinite(player.duration)&&player.duration>0?player.duration:current.seconds;}
@@ -80,7 +83,7 @@
       bar.style.setProperty('--fill',Math.min(100,100*pos/length)+'%');
       bar.setAttribute('aria-valuetext',time(pos)+' / '+time(length));
       $('time').textContent=time(pos)+' / '+time(length);
-      $('play').textContent=missing!==null?'▶ 补听':player.ended?'↺ 再听一遍':player.paused?(pos?'▶ 继续播放':'▶ 播放录音'):'Ⅱ 暂停';
+      $('play').textContent=player.ended?'↺ 再听一遍':player.paused?(pos?'▶ 继续播放':'▶ 播放录音'):'Ⅱ 暂停';
     }
     function message(s){if(audio===player)$('message').textContent=s;}
     function failed(){message('录音未能播放，请检查网络后重试。Coba lagi.');}
@@ -93,7 +96,7 @@
     // Preview locally while dragging. Only seek the MP3 when the position is committed.
     bar.oninput=function(){preview=Number(bar.value);update();};
     bar.onchange=function(){
-      pending=Number(bar.value);preview=null;missing=null;
+      pending=Number(bar.value);preview=null;
       message('');
       if(player.readyState)applySeek();
       else {player.preload='metadata';player.load();}
@@ -103,9 +106,9 @@
     function play(restart){
       if(loading)return;
       if(player.error)player.load();
-      if(restart||missing!==null){
-        pending=restart?0:missing;
-        missing=null;message('');applySeek();
+      if(restart){
+        pending=0;
+        message('');applySeek();
       }
       player.playbackRate=Number($('rate').value);
       try{
@@ -118,25 +121,8 @@
     player.onwaiting=function(){message('加载中…');};
     player.onplaying=function(){message('');update();};
     player.onerror=failed;
-    player.onended=function(){
-      if(audio!==player)return;
-      // A seek to the end must not unlock the exercise without listening.
-      if(!a.heard){
-        var played=player.played,through=0;
-        for(var k=0;k<played.length;k++){
-          if(played.start(k)>through+0.25)break;
-          through=played.end(k);
-        }
-        if(through<duration()-0.25){
-          missing=through;
-          message('还有一段没听完，点「补听」从 '+time(through)+' 继续。');
-          update();return;
-        }
-      }
-      if(!a.heard){a.heard=true;answerArea();progress();}
-      message('');update();
-    };
-    $('play').onclick=function(){if(player.paused)play(player.ended&&missing===null);else player.pause();};
+    player.onended=function(){message('');update();};
+    $('play').onclick=function(){if(player.paused)play(player.ended);else player.pause();};
     $('repeat').onclick=function(){play(true);};
     $('rate').onchange=function(){player.playbackRate=Number(this.value);};
     message('');update();answerArea();progress();
@@ -144,12 +130,6 @@
   function answerArea(){
     var a=attempt[idx],q=current,root=$('panel');
     clear(root);
-    if(!a.heard){
-      var lock=node(root,'div',undefined,'box locked');
-      node(lock,'strong','听完这段录音，即可作答');
-      node(lock,'p','Dengarkan sampai selesai untuk membuka soal.','sub');
-      return;
-    }
     var box=node(root,'div',undefined,'box');
     node(box,'h3',q.prompt);
     function opt(parent,k,v,label,cls){
@@ -163,7 +143,7 @@
       b.setAttribute('aria-pressed',a.values[k]===v?'true':'false');
       return b;
     }
-    if(q.type==='fill')node(box,'p','可以边重听边填写。时间可用汉字或数字。','sub');
+    if(q.type==='fill')node(box,'p','可以边听边填。时间可用汉字或数字。','sub');
     q.items.forEach(function(s,j){
       if(q.type==='mc'){
         var b=opt(box,0,letters[j],'','answer');
@@ -177,17 +157,34 @@
         node(label,'span',(j+1)+'. '+s);
         var input=node(label,'input');
         input.autocomplete='off';input.maxLength=40;input.value=a.values[j];input.placeholder='第 '+(j+1)+' 空';
-        input.oninput=function(){a.values[j]=input.value;progress();};
+        input.oninput=function(){if(!loading){a.values[j]=input.value;progress();}};
       }
     });
+    maskPanel();
   }
+  function maskPanel(){
+    var panel=$('panel'),controls=panel.querySelectorAll('input,button');
+    panel.className=masked?'blurred':'';
+    panel.setAttribute('aria-hidden',String(masked));
+    for(var j=0;j<controls.length;j++)controls[j].disabled=masked||loading;
+    $('mask').textContent=masked?'显示题目':'模糊题目';
+    $('mask').setAttribute('aria-pressed',String(masked));
+  }
+  $('mask').onclick=function(){masked=!masked;maskPanel();};
   function norm(value){
     var s=value.trim().replace(/[\s。！？,，、.]/g,'').replace(/[０-９]/g,function(d){return String.fromCharCode(d.charCodeAt(0)-65248);}).replace(/：/g,':');
     return s.replace(/點/g,'点').replace(/兩/g,'两').replace(/兒/g,'儿').replace(/學/g,'学').replace(/語/g,'语').replace(/漢/g,'汉').replace(/習/g,'习').replace(/圖/g,'图').replace(/書/g,'书').replace(/館/g,'馆').replace(/報/g,'报').replace(/開/g,'开').replace(/會/g,'会').replace(/極/g,'极').replace(/讓/g,'让').replace(/請/g,'请').replace(/業/g,'业').replace(/餘/g,'余').replace(/愛/g,'爱').replace(/談/g,'谈').replace(/飯/g,'饭');
   }
-  function matches(value,key){
+  function matches(value,key,slot){
     var v=norm(value),k=norm(key);
     if(v===k||v===k.replace(/儿$/,''))return true;
+    if(key.indexOf('点')===-1)return false;
+    // The time blanks in Mary's schedule have different periods of the day.
+    var period=v.match(/^(早上|上午|中午|下午|晚上)/);
+    if(period){
+      var accepted=slot===11?'晚上':slot===6?'中午':slot===7||slot===8?'下午':'早上上午';
+      if(accepted.indexOf(period[1])===-1)return false;
+    }
     function parse(s){
       var m=s.replace(/^(早上|上午|中午|下午|晚上)/,'').match(/^([零〇一二三四五六七八九十两0-9]+)(?:点|时|:)(半|[零〇一二三四五六七八九十两0-9]*)(?:分)?$/);
       if(!m)return null;
@@ -209,35 +206,149 @@
     if(q.type==='tf')return v==='T'?'√ 对':'× 错';
     return v;
   }
-  function report(keys){
+  // Store submitted values only. Keep drafts separate from the last review.
+  function storageKey(){return 'mandarin-review-v1-'+N;}
+  function saved(){
+    if(last[N])return last[N];
+    try{
+      var data=JSON.parse(sessionStorage.getItem(storageKey()));
+      if(Array.isArray(data)&&data.length===items.length&&data.every(function(a,j){
+        return a&&Array.isArray(a.values)&&a.values.length===attempt[j].values.length&&
+          a.values.every(function(v){return typeof v==='string'&&v.trim().length>0;});
+      }))return last[N]=data;
+    }catch(e){}
+    return null;
+  }
+  function remember(rows){
+    last[N]=rows;
+    try{sessionStorage.setItem(storageKey(),JSON.stringify(rows));}catch(e){}
+  }
+  function segment(parent,player,tip){
+    var label='▶ 回听关键句　'+time(tip.start)+' – '+time(tip.end);
+    var b=button(parent,label,function(){
+      if(stopClip===stop){stop();return;}
+      if(stopClip)stopClip();
+      var players=$('report').querySelectorAll('audio');
+      for(var i=0;i<players.length;i++)players[i].pause();
+      stopClip=stop;
+      b.textContent='Ⅱ 停止回听';
+      b.setAttribute('aria-pressed','true');
+      player.addEventListener('pause',paused);
+      player.addEventListener('error',fail);
+      if(player.readyState)seek();
+      else player.addEventListener('loadedmetadata',seek);
+      try{
+        var p=player.play();
+        if(p&&p.catch)p.catch(fail);
+      }catch(e){fail();}
+    },'listen');
+    var timer=null;
+    function seek(){
+      player.removeEventListener('loadedmetadata',seek);
+      player.currentTime=tip.start;
+      timer=setInterval(function(){
+        if(!player.seeking&&player.currentTime>=tip.end)stop();
+      },45);
+    }
+    function fail(){
+      if(stopClip===stop){stop();b.textContent='回听失败，点击重试';}
+    }
+    function paused(){if(player.paused)stop();}
+    function stop(){
+      if(stopClip!==stop)return;
+      stopClip=null;
+      clearInterval(timer);
+      player.removeEventListener('loadedmetadata',seek);
+      player.removeEventListener('error',fail);
+      player.removeEventListener('pause',paused);
+      if(!player.paused)player.pause();
+      b.textContent=label;
+      b.setAttribute('aria-pressed','false');
+    }
+  }
+  function explanation(row,tip,wrong,player){
+    var box=node(row,'div',undefined,'reason');
+    node(box,'p','“'+tip.quote+'”','quote');
+    var why=node(box,'p',undefined,'why');
+    node(why,'span',tip.zh,'zh');
+    node(why,'span',tip.id,'idn');
+    if(wrong&&tip.wrong&&tip.wrong[wrong]){
+      var extra=node(box,'p',undefined,'why');
+      node(extra,'span','为什么不选 '+wrong+'？'+tip.wrong[wrong].zh,'zh');
+      node(extra,'span','Mengapa bukan '+wrong+'? '+tip.wrong[wrong].id,'idn');
+    }
+    segment(box,player,tip);
+  }
+  function report(keys,answers,historyMode){
     release();
-    var root=$('report'),score=0,total=0;
+    var root=$('report'),score=0,total=0,groups=[];
     clear(root);
     var result=node(root,'div',undefined,'result');
-    node(result,'p','第 '+N+' 课 · 已提交');
+    node(result,'p','第 '+N+' 课 · '+(historyMode?'上次作答':'本次作答'));
     var mark=node(result,'b');
-    node(result,'p','点开各题核对答案，听力原文可单独展开。');
-    items.forEach(function(q,j){
-      var data=keys[j],a=attempt[j],right=0;
-      var detail=node(root,'details'),head=node(detail,'summary');
-      node(detail,'p',q.prompt,'sub');
-      data.answers.forEach(function(k,i){
-        var v=a.values[i],ok=q.type==='fill'?matches(v,k):v===k;
-        if(ok){score++;right++;}total++;
-        var row=node(detail,'div',undefined,'reviewline');
-        if(q.type!=='mc')node(row,'p',(i+1)+'. '+q.items[i]);
-        node(row,'p',(ok?'✓ 答对了　':'× 你的答案　')+pretty(q,v),ok?'good':'bad');
-        if(!ok)node(row,'p','参考答案　'+pretty(q,k),'good');
+    node(result,'p','点题号回顾作答，点「回听关键句」听录音中的依据。');
+    var nav=node(root,'nav',undefined,'overview');
+    nav.setAttribute('aria-label','各题对错');
+    var tools=node(root,'div',undefined,'strip tools');
+    var only=button(tools,'只看错题',function(){filter(!wrongOnly);});
+    var lang=button(tools,'',function(){indonesian=!indonesian;language();});
+    function language(){
+      root.className=indonesian?'indo':'';
+      lang.textContent=indonesian?'中文解析':'Bahasa Indonesia';
+    }
+    language();
+    var wrongOnly=false;
+    function filter(on){
+      release();
+      wrongOnly=on;
+      only.setAttribute('aria-pressed',String(on));
+      only.textContent=on?'查看全部':'只看错题';
+      groups.forEach(function(g){
+        g.box.hidden=on&&g.allRight;
+        g.box.open=!g.box.hidden;
+        var correct=g.box.querySelectorAll('.correct');
+        for(var r=0;r<correct.length;r++)correct[r].hidden=on;
       });
-      head.textContent='第 '+(j+1)+' 题 · '+types[q.type]+'　'+right+' / '+data.answers.length;
-      var player=node(detail,'audio');player.controls=true;player.preload='none';player.src='clips/'+q.id+'.mp3';
-      player.onplay=function(){var ps=root.querySelectorAll('audio');for(var r=0;r<ps.length;r++)if(ps[r]!==player)ps[r].pause();};
+    }
+    items.forEach(function(q,j){
+      var data=keys[j],a=answers[j],right=0;
+      var detail=node(root,'details',undefined,'question'),head=node(detail,'summary');
+      var player=document.createElement('audio');
+      player.controls=true;player.preload='none';player.src='clips/'+q.id+'.mp3';
+      player.setAttribute('aria-label','第'+(j+1)+'题完整录音');
+      player.onplay=function(){
+        var ps=root.querySelectorAll('audio');
+        for(var r=0;r<ps.length;r++)if(ps[r]!==player)ps[r].pause();
+      };
       detail.ontoggle=function(){if(!detail.open)player.pause();};
+      node(detail,'h3',q.prompt,'prompt');
+      data.answers.forEach(function(k,i){
+        var v=a.values[i],ok=q.type==='fill'?matches(v,k,i):v===k;
+        if(ok){score++;right++;}total++;
+        var row=node(detail,'div',undefined,'reviewline '+(ok?'correct':'incorrect'));
+        if(q.type!=='mc')node(row,'strong',(i+1)+'. '+q.items[i]);
+        node(row,'p',(ok?'✓ 答对了　':'× 你的答案　')+pretty(q,v),ok?'good':'bad');
+        if(!ok||v!==k)node(row,'p','参考答案　'+pretty(q,k),'good');
+        explanation(row,data.tips[i],ok?null:v,player);
+      });
+      var allRight=right===data.answers.length;
+      detail.open=!allRight;
+      groups.push({box:detail,allRight:allRight});
+      var caption='第'+(j+1)+'题';
+      var jump=button(nav,(allRight?'✓ ':'× ')+caption,function(){
+        if(detail.hidden)filter(false);
+        detail.open=true;
+        head.focus();detail.scrollIntoView({block:'start'});
+      },allRight?'pass':'miss');
+      jump.setAttribute('aria-label',caption+' 答对 '+right+' / '+data.answers.length);
+      node(head,'span',caption+' · '+types[q.type]);
+      node(head,'span',(allRight?'✓ ':'× ')+right+' / '+data.answers.length,allRight?'good':'bad');
+      detail.appendChild(player);
       var text=button(detail,'查看听力原文',function(){
         var hide=!script.hidden;
         script.hidden=hide;text.textContent=hide?'查看听力原文':'收起听力原文';
-        text.setAttribute('aria-expanded',hide?'false':'true');
-      });
+        text.setAttribute('aria-expanded',String(!hide));
+      },'transcriptToggle');
       text.setAttribute('aria-expanded','false');
       var script=node(detail,'div',undefined,'transcript');script.hidden=true;
       data.text.split('_').forEach(function(s,i){
@@ -246,20 +357,34 @@
       });
     });
     mark.textContent='答对 '+score+' / '+total+' 小题';
-    button(root,'重新练习本课',function(){delete states[N];lesson(N);},'primary').style.marginTop='16px';
+    only.disabled=score===total;
+    only.textContent=score===total?'全部答对':'只看错题 · '+(total-score);
+    var actions=node(root,'div',undefined,'strip actions');
+    button(actions,historyMode?'返回当前练习':'重新练习本课',function(){lesson(N);},'primary');
+    button(actions,'清除本课记录',function(){
+      if(!window.confirm('清除本课上一次提交的记录？'))return;
+      delete last[N];
+      try{sessionStorage.removeItem(storageKey());}catch(e){}
+      lesson(N);
+    });
+    node(root,'p','本标签页仅保留每课最近一次提交。共用设备时，可在练习结束后清除记录。','sub');
     $('paper').hidden=true;root.hidden=false;
-    delete states[N];window.scrollTo(0,0);
+    if(!historyMode)delete states[N];
+    window.scrollTo(0,0);
   }
-  function submit(){
-    if(loading||!attempt.every(completed))return;
-    loading=true;audio.pause();progress();$('submit').textContent='正在提交…';
+  function submit(historyMode){
+    var answers=historyMode?saved():attempt;
+    if(loading||!answers||!answers.every(completed))return;
+    loading=true;audio.pause();progress();maskPanel();
+    $('submit').textContent=historyMode?'加载中…':'正在提交…';
     var xhr=request=new XMLHttpRequest();
     function failed(){
       if(request!==xhr)return;
-      loading=false;request=null;progress();$('submit').textContent='重试提交';
-      $('message').textContent='网络连接失败，作答已保留，请重试。';
+      loading=false;request=null;progress();maskPanel();
+      $('submit').textContent='提交本课';
+      $('message').textContent='暂时无法加载解析，请重试。作答已保留。';
     }
-    xhr.open('GET','review/'+N+'.txt',true);xhr.timeout=15000;
+    xhr.open('GET','review/'+N+'.txt?v=3',true);xhr.timeout=15000;
     xhr.onerror=xhr.ontimeout=failed;
     xhr.onload=function(){
       if(request!==xhr)return;
@@ -267,15 +392,17 @@
       try{
         var raw=atob(xhr.responseText.trim());
         var data=JSON.parse(decodeURIComponent(raw.replace(/[\s\S]/g,function(c){return '%'+('0'+c.charCodeAt(0).toString(16)).slice(-2);})));
-        if(!attempt.every(completed))return failed();
-        report(data);loading=false;request=null;
+        report(data,answers,historyMode);
+        if(!historyMode)remember(answers);
+        loading=false;request=null;
       }catch(e){failed();}
     };
     xhr.send();
   }
+  $('history').onclick=function(){submit(true);};
   $('prev').onclick=function(){openQuestion(idx-1);window.scrollTo(0,0);};
   $('next').onclick=function(){openQuestion(idx+1);window.scrollTo(0,0);};
-  $('submit').onclick=submit;
+  $('submit').onclick=function(){submit(false);};
   Object.keys(lessons).forEach(function(k){
     button($('lessons'),'第'+k+'课',function(){
       if(N===k)return;

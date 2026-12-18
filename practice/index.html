@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>听力练习 · 第 20–25 课</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="practice.css?v=2">
+<link rel="stylesheet" href="practice.css?v=3">
 </head>
 <body>
 <main>
@@ -22,13 +22,17 @@
 <input id="bar" type="range" aria-label="拖动调整录音进度" min="0" max="1" value="0" step="0.1">
 <div id="audio"></div><div id="message" role="status"></div>
 </section>
-<div id="panel" aria-live="polite"></div>
+<div class="strip tools">
+<button type="button" id="mask" aria-pressed="false" aria-controls="panel">模糊题目</button>
+<button type="button" id="history" hidden>回顾上次作答</button>
+</div>
+<div id="panel"></div>
 <div class="strip actions"><button id="prev">上一题</button><button id="next">下一题</button><button id="submit" class="primary" disabled>提交本课</button></div>
-<p id="note">答完本课所有题目后才能提交。交卷后可查看答案和原文。<br>Jawab semua soal dalam pelajaran ini, lalu kirim untuk melihat jawaban dan transkrip.</p>
+<p id="note">可以直接作答，或先模糊题目听录音。交卷后可查看对错、解析和原文。<br>Soal bisa langsung dijawab. Tekan “模糊题目” untuk menyamarkan soal. Kirim semua jawaban untuk melihat pembahasan.</p>
 </section>
 <section id="report" hidden></section>
 <noscript>练习需要启用 JavaScript。也可以返回课堂播放器直接听 MP3。</noscript>
 </main>
 <script src="questions.js"></script>
-<script src="practice.js?v=2"></script>
+<script src="practice.js?v=3"></script>
 </body></html>

@@ -34,8 +34,7 @@ nav button{padding:10px 2px;flex:1;font-size:15px}
 #message{font-size:14px;color:#ffdb9c}
 #message:not(:empty){margin-top:10px}
 .box,details{padding:20px 22px;background:white;border-radius:15px;margin-top:14px}
-.locked{text-align:center;padding:32px 10px;border:1px dashed #c2d3c9;background:transparent}
-.locked p,.sub{margin-top:6px}
+.sub{margin-top:6px}
 .answer{width:100%;text-align:left;margin:5px 0;font-weight:450;display:flex;align-items:center}
 .answer b{display:inline-block;min-width:29px;color:#267262}
 button[aria-pressed=true]{background:#dbf0e4;border-color:#157561;box-shadow:inset 0 0 0 1px #157561}
@@ -65,4 +64,35 @@ nav{gap:3px}nav button{font-size:14px}#lessons{margin:13px 0}
 .pair.tf span{flex:0 0 100%}.pair.tf button{margin:0;flex:1}
 .pair span{font-size:15px}
 #note,.sub,#count{font-size:13px}
+}
+.tools{gap:8px;margin:14px 0 0;flex-wrap:wrap}
+.tools button,.listen,.transcriptToggle{padding:8px 13px;font-size:14px}
+#panel.blurred{filter:blur(9px);pointer-events:none;-webkit-user-select:none;user-select:none;opacity:.65}
+#panel.blurred button,#panel.blurred input{opacity:1}
+body .tools button[aria-pressed=true],.listen[aria-pressed=true]{color:white;background:#145b50;border-color:#145b50}
+#report .result p{font-size:14px}
+.overview{margin:13px 0;gap:6px}
+.overview button{font-size:14px;padding:10px 1px}
+.pass{color:#09583f;background:#dcf0e5;border-color:#b1d8c4}
+.miss{color:#973618;background:#ffebe1;border-color:#edbea7}
+.question{scroll-margin-top:14px}
+.question summary span:last-child{float:right;font-variant-numeric:tabular-nums}
+.prompt{margin:14px 0 0}
+.reviewline{padding:13px 0 5px;line-height:1.7}
+.reviewline .bad,.reviewline .good{font-weight:600}
+.reviewline strong{display:block;margin-bottom:5px}
+.reason{margin-top:11px;background:#f3f6f1;border-radius:10px;padding:14px 16px}
+.quote{border-left:3px solid #30836a;padding-left:9px;font-weight:550}
+.why{margin-top:8px;font-size:15px;color:#365451}
+.listen,.transcriptToggle{margin-top:12px}
+.listen{font-variant-numeric:tabular-nums;color:#115849}
+.idn,.indo .zh{display:none}
+.indo .idn{display:inline}
+@media(max-width:520px){
+ .tools button,.listen,.transcriptToggle{padding:9px 10px}
+ .overview{gap:3px}
+ .overview button{font-size:13px}
+ .reason{padding:12px}
+ .question summary{font-size:15px}
+ .reviewline{font-size:15px}
 }
