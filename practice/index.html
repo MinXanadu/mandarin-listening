@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>听力练习 · 第 20–25 课</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="practice.css">
+<link rel="stylesheet" href="practice.css?v=2">
 </head>
 <body>
 <main>
@@ -19,7 +19,7 @@
 <section id="deck">
 <div class="strip"><h2 id="type"></h2><select id="rate" aria-label="播放速度"><option value=".75">0.75×</option><option value=".9">0.9×</option><option selected value="1">1×</option><option value="1.15">1.15×</option></select></div>
 <div id="controls"><button id="play">▶ 播放录音</button><button id="repeat">↺ 重听</button><span id="time"></span></div>
-<progress id="bar" aria-label="录音进度" max="100" value="0"></progress>
+<input id="bar" type="range" aria-label="拖动调整录音进度" min="0" max="1" value="0" step="0.1">
 <div id="audio"></div><div id="message" role="status"></div>
 </section>
 <div id="panel" aria-live="polite"></div>
@@ -30,5 +30,5 @@
 <noscript>练习需要启用 JavaScript。也可以返回课堂播放器直接听 MP3。</noscript>
 </main>
 <script src="questions.js"></script>
-<script src="practice.js"></script>
+<script src="practice.js?v=2"></script>
 </body></html>

@@ -66,37 +66,77 @@
     $('type').textContent='第 '+(j+1)+' 题 · '+types[current.type];
     clear($('audio'));
     var player=audio=node($('audio'),'audio');
+    var bar=$('bar'),preview=null,pending=null,missing=null;
     player.preload='none';
     player.src='clips/'+current.id+'.mp3';
+    function duration(){return isFinite(player.duration)&&player.duration>0?player.duration:current.seconds;}
     function update(){
       if(audio!==player)return;
-      var length=player.duration||current.seconds;
-      $('bar').value=100*player.currentTime/length;
-      $('time').textContent=time(player.currentTime)+' / '+time(length);
-      $('play').textContent=player.ended?'↺ 再听一遍':player.paused?(player.currentTime?'▶ 继续播放':'▶ 播放录音'):'Ⅱ 暂停';
+      var length=duration(),pos=preview!==null?preview:pending!==null?pending:player.currentTime;
+      if(preview===null){
+        bar.max=length;
+        bar.value=pos;
+      }
+      bar.style.setProperty('--fill',Math.min(100,100*pos/length)+'%');
+      bar.setAttribute('aria-valuetext',time(pos)+' / '+time(length));
+      $('time').textContent=time(pos)+' / '+time(length);
+      $('play').textContent=missing!==null?'▶ 补听':player.ended?'↺ 再听一遍':player.paused?(pos?'▶ 继续播放':'▶ 播放录音'):'Ⅱ 暂停';
     }
     function message(s){if(audio===player)$('message').textContent=s;}
     function failed(){message('录音未能播放，请检查网络后重试。Coba lagi.');}
+    function applySeek(){
+      if(audio!==player||pending===null||!player.readyState)return;
+      player.currentTime=Math.min(pending,duration());
+      pending=null;
+      update();
+    }
+    // Preview locally while dragging. Only seek the MP3 when the position is committed.
+    bar.oninput=function(){preview=Number(bar.value);update();};
+    bar.onchange=function(){
+      pending=Number(bar.value);preview=null;missing=null;
+      message('');
+      if(player.readyState)applySeek();
+      else {player.preload='metadata';player.load();}
+      update();
+    };
+    bar.onblur=bar.onpointercancel=function(){preview=null;update();};
     function play(restart){
       if(loading)return;
       if(player.error)player.load();
-      if(restart&&player.readyState>0)player.currentTime=0;
+      if(restart||missing!==null){
+        pending=restart?0:missing;
+        missing=null;message('');applySeek();
+      }
       player.playbackRate=Number($('rate').value);
       try{
         var p=player.play();
         if(p&&p.catch)p.catch(function(e){if(e.name!=='AbortError')failed();});
       }catch(e){failed();}
     }
-    player.onplay=player.onpause=player.ontimeupdate=player.onloadedmetadata=update;
+    player.onloadedmetadata=function(){applySeek();update();};
+    player.onplay=player.onpause=player.ontimeupdate=player.onseeked=update;
     player.onwaiting=function(){message('加载中…');};
     player.onplaying=function(){message('');update();};
     player.onerror=failed;
     player.onended=function(){
       if(audio!==player)return;
+      // A seek to the end must not unlock the exercise without listening.
+      if(!a.heard){
+        var played=player.played,through=0;
+        for(var k=0;k<played.length;k++){
+          if(played.start(k)>through+0.25)break;
+          through=played.end(k);
+        }
+        if(through<duration()-0.25){
+          missing=through;
+          message('还有一段没听完，点「补听」从 '+time(through)+' 继续。');
+          update();return;
+        }
+      }
       if(!a.heard){a.heard=true;answerArea();progress();}
       message('');update();
     };
-    $('play').onclick=function(){if(player.paused)play(player.ended);else player.pause();};
+    $('play').onclick=function(){if(player.paused)play(player.ended&&missing===null);else player.pause();};
     $('repeat').onclick=function(){play(true);};
     $('rate').onchange=function(){player.playbackRate=Number(this.value);};
     message('');update();answerArea();progress();
